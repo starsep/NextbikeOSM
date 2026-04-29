@@ -7,8 +7,8 @@
 </head>
 <body>
 <span>
-    {% for cityName, citySlug in cities %}
-        <a href="{{ citySlug }}.html">{{ cityName }}</a>
+    {% for city_name, city_slug in cities %}
+        <a href="{{ city_slug }}.html">{{ city_name }}</a>
     {% endfor %}
 </span>
 </body>

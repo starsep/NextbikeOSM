@@ -1,7 +1,6 @@
 #!/usr/bin/env -S uv run python
 import logging
 import shutil
-from os import name
 from pathlib import Path
 
 from jinja2 import Environment, PackageLoader
@@ -16,47 +15,47 @@ from nextbike_valid import nextbike_run
 from roovee_comparator import roovee_run
 from roovee_parser import RooveeNetwork, RooveeParser
 
-templatesDirectory = Path("templates")
-libsDirectory = Path("libs")
-staticDirectory = Path("static")
-outputDirectory = Path("output")
+templates_directory = Path("templates")
+libs_directory = Path("libs")
+static_directory = Path("static")
+output_directory = Path("output")
 
 
 def nextbike_main():
-    nextbikeParser = NextbikeParser()
-    networksPoland = []
-    for country in nextbikeParser.countries:
-        if country.countryCode == "PL":
+    nextbike_parser = NextbikeParser()
+    networks_poland = []
+    for country in nextbike_parser.countries:
+        if country.country_code == "PL":
             for city in country.cities:
                 if len(city.places) > 0:
-                    networksPoland.append((city.uid, city.name.removesuffix(" (RL)")))
-    for networkId, cityName in tqdm(networksPoland, desc="Processing Nextbike"):
-        slug = slugify(cityName)
+                    networks_poland.append((city.uid, city.name.removesuffix(" (RL)")))
+    for network_id, city_name in tqdm(networks_poland, desc="Processing Nextbike"):
+        slug = slugify(city_name)
         nextbike_run(
             update=False,
-            network=str(networkId),
-            cityName=cityName,
-            outputPath=outputDirectory / f"{slug}.html",
-            mapPath=outputDirectory / f"map-{slug}.html",
-            nextbikeParser=nextbikeParser,
+            network=str(network_id),
+            city_name=city_name,
+            output_path=output_directory / f"{slug}.html",
+            map_path=output_directory / f"map-{slug}.html",
+            nextbike_parser=nextbike_parser,
         )
 
     environment = Environment(loader=PackageLoader("nextbike_valid", "templates"))
-    template = environment.get_template("index.html")
+    template = environment.get_template("index.html.j2")
     cities = sorted(
-        [(cityName, slugify(cityName)) for (_, cityName) in networksPoland],
+        [(cityName, slugify(cityName)) for (_, cityName) in networks_poland],
         key=lambda x: x[0],
     )
-    with (outputDirectory / "index.html").open("w", encoding="utf-8") as f:
+    with (output_directory / "index.html").open("w", encoding="utf-8") as f:
         f.write(template.render(dict(cities=cities)))
 
 
 def mevo_main():
-    mevoParser = MevoParser()
+    mevo_parser = MevoParser()
     mevo_run(
-        outputPath=outputDirectory / "mevo.html",
-        mapPath=outputDirectory / "map-mevo.html",
-        mevoParser=mevoParser,
+        output_path=output_directory / "mevo.html",
+        map_path=output_directory / "map-mevo.html",
+        mevo_parser=mevo_parser,
     )
 
     _environment = Environment(loader=PackageLoader("main", "templates"))
@@ -92,32 +91,32 @@ def roovee_main():
         RooveeNetwork(tenant="zary", name="Żary"),
         RooveeNetwork(tenant="zmigrod", name="Żmigród"),
     ]
-    rooveeParser = RooveeParser()
+    roovee_parser = RooveeParser()
     for network in tqdm(roovee_networks, desc="Processing Roovee"):
         slug = slugify(network.name)
         roovee_run(
             network=network,
-            outputPath=outputDirectory / f"{slug}.html",
-            mapPath=outputDirectory / f"map-{slug}.html",
-            rooveeParser=rooveeParser,
+            output_path=output_directory / f"{slug}.html",
+            map_path=output_directory / f"map-{slug}.html",
+            roovee_parser=roovee_parser,
         )
 
     environment = Environment(loader=PackageLoader("main", "templates"))
-    template = environment.get_template("index.html")
+    template = environment.get_template("index.html.j2")
     cities = sorted(
         [(network.name, slugify(network.name)) for network in roovee_networks],
         key=lambda x: x[0],
     )
-    with (outputDirectory / "index.html").open("w", encoding="utf-8") as f:
+    with (output_directory / "index.html").open("w", encoding="utf-8") as f:
         f.write(template.render(dict(cities=cities)))
 
 
 if __name__ == "__main__":
     healthchecks("/start")  # TODO: multiple healthchecks?
-    outputDirectory.mkdir(exist_ok=True)
-    shutil.copy(templatesDirectory / "index.js", outputDirectory / "index.js")
-    shutil.copy(libsDirectory / "sorttable.js", outputDirectory / "sorttable.js")
-    shutil.copy(staticDirectory / "josm.svg", outputDirectory / "josm.svg")
+    output_directory.mkdir(exist_ok=True)
+    shutil.copy(templates_directory / "index.js", output_directory / "index.js")
+    shutil.copy(libs_directory / "sorttable.js", output_directory / "sorttable.js")
+    shutil.copy(static_directory / "josm.svg", output_directory / "josm.svg")
     try:
         nextbike_main()
     except Exception:

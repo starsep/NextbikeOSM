@@ -1,16 +1,17 @@
 import dataclasses
-import difflib as SC
 import json
 import urllib.parse
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 from time import localtime, strftime
 
 from jinja2 import Environment, PackageLoader
 from starsep_utils import Element, GeoPoint, OverpassResult, Way, haversine
 
+from common import MapFeatureTags
 from mevo_parser import MevoParser, Station
-from overpass_parser import fetchOverpassData
+from overpass_parser import fetch_overpass_data
 
 DISTANCE_THRESHOLD_MISMATCH = 100
 MAX_DISTANCE = 1000000
@@ -18,47 +19,47 @@ OSM_URL = "https://osm.org"
 JOSM_URL = "http://localhost:8111"
 
 
-def mevoNetworkTags():
+def mevo_network_tags():
     # Should match https://nsi.guide/index.html?t=brands&k=amenity&v=bicycle_rental&tt=mevo
-    networkTags = dict(
+    network_tags = dict(
         amenity="bicycle_rental",
         brand="MEVO",
         network="MEVO",
         operator="CityBike Global",
         opening_hours="24/7",
     )
-    networkTags["brand:wikidata"] = "Q60860236"
-    networkTags["network:wikidata"] = "Q60860236"
-    return networkTags
+    network_tags["brand:wikidata"] = "Q60860236"
+    network_tags["network:wikidata"] = "Q60860236"
+    return network_tags
 
 
 @dataclass
-class Match:
+class MevoMatch:
     distance: float
     place: Station
     osm: Element
-    osmType: str
+    osm_type: str
     ratio: float = 0.0
 
     @property
-    def osmMarkLink(self):
+    def osm_mark_link(self):
         return f"{OSM_URL}?mlat={self.place.lat}&mlon={self.place.lon}#map=19/{self.place.lat}/{self.place.lon}"
 
     @property
-    def josmAreaLink(self):
+    def josm_area_link(self):
         return f"{JOSM_URL}/load_and_zoom?top={self.place.lat}&bottom={self.place.lat}&left={self.place.lon}&right={self.place.lon}"
 
     @property
-    def osmLink(self):
-        return f"{OSM_URL}/{self.osmType}/{self.osm.id}"
+    def osm_link(self):
+        return f"{OSM_URL}/{self.osm_type}/{self.osm.id}"
 
     @property
-    def josmLink(self):
-        return f"{JOSM_URL}/load_object?objects={self.osmType[0]}{self.osm.id}"
+    def josm_link(self):
+        return f"{JOSM_URL}/load_object?objects={self.osm_type[0]}{self.osm.id}"
 
     @property
     def tags(self) -> dict[str, str]:
-        result = mevoNetworkTags()
+        result = mevo_network_tags()
         result["ref:mevo"] = self.place.ref
         result["ref"] = ""
         result["name"] = "MEVO " + self.place.name
@@ -66,75 +67,60 @@ class Match:
         return result
 
     @property
-    def josmTags(self):
+    def josm_tags(self):
         return urllib.parse.quote_plus(
             "|".join([f"{key}={value}" for key, value in self.tags.items()])
         )
 
     @property
-    def addJosmLink(self):
-        return f"{JOSM_URL}/add_node?lon={self.place.lon}&lat={self.place.lat}&addtags={self.josmTags}"
+    def add_josm_link(self):
+        return f"{JOSM_URL}/add_node?lon={self.place.lon}&lat={self.place.lat}&addtags={self.josm_tags}"
 
     @property
-    def updateJosmLink(self):
-        result = f"{JOSM_URL}/load_object?objects={self.osmType[0]}{self.osm.id}&lon={self.place.lon}&lat={self.place.lat}&addtags={self.josmTags}"
+    def update_josm_link(self):
+        result = f"{JOSM_URL}/load_object?objects={self.osm_type[0]}{self.osm.id}&lon={self.place.lon}&lat={self.place.lat}&addtags={self.josm_tags}"
         if "disused:amenity" in self.osm.tags:
             result += "%7Cdisused:amenity="
         return result
 
 
 @dataclass
-class MapFeatureTags:
-    name: str
-    extraTags: dict[str, str]
-
-    def _toTagsDict(self) -> dict[str, str]:
-        result = dict(name=self.name)
-        result.update(self.extraTags)
-        return result
-
-    def toDescription(self) -> str:
-        return "\n".join(self._keyValues())
-
-    def toCSV(self) -> str:
-        return ",".join(self._keyValues())
-
-    def _keyValues(self) -> list[str]:
-        return [f"{key}={value}" for key, value in self._toTagsDict().items()]
+class MevoMapFeatureTags(MapFeatureTags):
+    pass
 
 
 @dataclass(frozen=True)
 class MapFeature(GeoPoint):
-    tags: MapFeatureTags
+    tags: MevoMapFeatureTags
 
     @staticmethod
-    def fromMatch(extraTags: dict[str, str]):
-        def foo(match: Match) -> MapFeature:
+    def from_match(extra_tags: dict[str, str]):
+        def foo(match: MevoMatch) -> MapFeature:
             return MapFeature(
                 lat=match.place.lat,
                 lon=match.place.lon,
-                tags=MapFeatureTags(
+                tags=MevoMapFeatureTags(
                     name=match.place.name,
-                    extraTags=extraTags,
+                    extra_tags=extra_tags,
                 ),
             )
 
         return foo
 
-    def toCSV(self) -> str:
-        return f"{self.lat},{self.lon},addNode " + self.tags.toCSV()
+    def to_csv(self) -> str:
+        return f"{self.lat},{self.lon},addNode " + self.tags.to_csv()
 
 
 class MevoComparator:
-    def __init__(self, data, overpassResult: OverpassResult, html=None):
+    def __init__(self, data, overpass_result: OverpassResult, html=None):
         self.data = data
-        self.overpassResult = overpassResult
-        self.matches: list[Match] = []
+        self.overpassResult = overpass_result
+        self.matches: list[MevoMatch] = []
         self.html = html
         self.envir = Environment(loader=PackageLoader("mevo_comparator", "templates"))
 
-    def matchViaDistance(self, place: Station) -> tuple[Element | None, float]:
-        bestDistance = MAX_DISTANCE
+    def match_via_distance(self, place: Station) -> tuple[Element | None, float]:
+        best_distance = MAX_DISTANCE
         best: Element | None = None
 
         for element in self.overpassResult.allElements():
@@ -149,32 +135,32 @@ class MevoComparator:
                 continue
             point = element.center(self.overpassResult)
             dist = haversine(place, point)
-            if dist < bestDistance:
-                bestDistance = dist
+            if dist < best_distance:
+                best_distance = dist
                 best = element
-        return best, bestDistance
+        return best, best_distance
 
     def pair(self, places: list[Station]):
         data = []
         for place in places:
-            matchedElement, dist = self.matchViaDistance(place)
+            matched_element, dist = self.match_via_distance(place)
             data.append(
-                Match(
+                MevoMatch(
                     distance=dist,
                     place=place,
-                    osm=matchedElement,
-                    osmType="way" if type(matchedElement) is Way else "node",
+                    osm=matched_element,
+                    osm_type="way" if type(matched_element) is Way else "node",
                 )
             )
         self.matches = data
 
-    def generateHtml(self, outputPath: Path, mapPath: Path, cityName: str):
+    def generate_html(self, output_path: Path, map_path: Path, city_name: str):
         timestamp = strftime("%a, %d %b @ %H:%M:%S", localtime())
-        template = self.envir.get_template("mevo.html")
+        template = self.envir.get_template("mevo.html.j2")
         matches = []
         for match in self.matches:
             match.ratio = (
-                SC.SequenceMatcher(
+                SequenceMatcher(
                     None,
                     match.place.name,
                     match.osm.tags.get("name").replace("MEVO ", ""),
@@ -183,54 +169,56 @@ class MevoComparator:
                 else 0
             )
             matches.append(match)
-        csvPath = outputPath.with_suffix(".csv")
-        kmlPath = outputPath.with_suffix(".kml")
+        csv_path = output_path.with_suffix(".csv")
+        kml_path = output_path.with_suffix(".kml")
         mismatches = list(
             filter(lambda m: m.distance > DISTANCE_THRESHOLD_MISMATCH, matches)
         )
-        mapFeatures = list(map(MapFeature.fromMatch(mevoNetworkTags()), mismatches))
-        with outputPath.open("w", encoding="utf-8") as f:
+        map_features = list(map(MapFeature.from_match(mevo_network_tags()), mismatches))
+        with output_path.open("w", encoding="utf-8") as f:
             context = {
                 "matches": matches,
                 "timestamp": timestamp,
-                "countMismatches": len(mapFeatures),
-                "distanceThreshold": DISTANCE_THRESHOLD_MISMATCH,
-                "cityName": cityName,
-                "mapLink": str(mapPath.name),
-                "csvLink": str(csvPath.name),
-                "kmlLink": str(kmlPath.name),
+                "count_mismatches": len(map_features),
+                "distance_threshold": DISTANCE_THRESHOLD_MISMATCH,
+                "city_name": city_name,
+                "map_link": str(map_path.name),
+                "csv_link": str(csv_path.name),
+                "kml_link": str(kml_path.name),
             }
             f.write(template.render(context))
-        self.generateMap(mapPath, mapFeatures, cityName)
-        self.generateCSV(csvPath, mapFeatures)
-        self.generateKML(kmlPath, mapFeatures)
+        self.generate_map(map_path, map_features, city_name)
+        self.generate_csv(csv_path, map_features)
+        self.generate_kml(kml_path, map_features)
 
-    def generateMap(self, mapPath: Path, mapFeatures: list[MapFeature], cityName: str):
-        mapFeaturesDict = list(map(dataclasses.asdict, mapFeatures))
-        mapTemplate = self.envir.get_template("map.html")
-        with mapPath.open("w", encoding="utf-8") as f:
+    def generate_map(
+        self, map_path: Path, map_features: list[MapFeature], city_name: str
+    ):
+        map_features_dict = list(map(dataclasses.asdict, map_features))
+        map_template = self.envir.get_template("map.html.j2")
+        with map_path.open("w", encoding="utf-8") as f:
             context = {
-                "featuresJson": json.dumps(mapFeaturesDict),
-                "cityName": cityName,
+                "features_json": json.dumps(map_features_dict),
+                "city_name": city_name,
             }
-            f.write(mapTemplate.render(context))
+            f.write(map_template.render(context))
 
     @staticmethod
-    def generateCSV(csvPath: Path, mapFeatures: list[MapFeature]):
-        with csvPath.open("w") as f:
-            for feature in mapFeatures:
-                f.write(feature.toCSV() + "\n")
+    def generate_csv(csv_path: Path, map_features: list[MapFeature]):
+        with csv_path.open("w") as f:
+            for feature in map_features:
+                f.write(feature.to_csv() + "\n")
 
-    def generateKML(self, kmlPath: Path, mapFeatures: list[MapFeature]):
-        kmlTemplate = self.envir.get_template("station.kml")
-        with kmlPath.open("w", encoding="utf-8") as f:
-            context = {"features": mapFeatures}
-            f.write(kmlTemplate.render(context))
+    def generate_kml(self, kml_path: Path, map_features: list[MapFeature]):
+        kml_template = self.envir.get_template("station.kml.j2")
+        with kml_path.open("w", encoding="utf-8") as f:
+            context = {"features": map_features}
+            f.write(kml_template.render(context))
 
-    def containsData(self, path: Path):
+    def contains_data(self, path: Path):
         timek = strftime("%a, %d %b @ %H:%M:%S", localtime())
         if len(self.overpassResult.nodes) == 0 and len(self.overpassResult.ways) == 0:
-            template = self.envir.get_template("empty.html")
+            template = self.envir.get_template("empty.html.j2")
             fill_template = template.render({"last": timek})
             with path.open("w", encoding="utf-8") as f:
                 f.write(fill_template)
@@ -239,29 +227,29 @@ class MevoComparator:
         return True
 
 
-def _calculateBbox(data: list[Station]) -> tuple[float, float, float, float]:
+def _calculate_bbox(data: list[Station]) -> tuple[float, float, float, float]:
     if len(data) == 0:
         return 0, 0, 0, 0
-    latLonEpsilon = 0.002
+    lat_lon_epsilon = 0.002
     return (
-        min(place.lat for place in data) - latLonEpsilon,
-        min(place.lon for place in data) - latLonEpsilon,
-        max(place.lat for place in data) + latLonEpsilon,
-        max(place.lon for place in data) + latLonEpsilon,
+        min(place.lat for place in data) - lat_lon_epsilon,
+        min(place.lon for place in data) - lat_lon_epsilon,
+        max(place.lat for place in data) + lat_lon_epsilon,
+        max(place.lon for place in data) + lat_lon_epsilon,
     )
 
 
 def mevo_run(
-    outputPath: Path,
-    mevoParser: MevoParser,
-    mapPath: Path | None = None,
+    output_path: Path,
+    mevo_parser: MevoParser,
+    map_path: Path | None = None,
 ):
-    mevoData = mevoParser.downloadNetwork()
+    mevo_data = mevo_parser.download_network()
     name = "województwo pomorskie"
-    overpassResult = fetchOverpassData(
-        placeName=name, bbox=_calculateBbox(mevoData), admin_level=4
+    overpass_result = fetch_overpass_data(
+        place_name=name, bbox=_calculate_bbox(mevo_data), admin_level=4
     )
-    validator = MevoComparator(mevoParser, overpassResult)
-    if validator.containsData(outputPath):
-        validator.pair(mevoData)
-        validator.generateHtml(outputPath, mapPath, name)
+    validator = MevoComparator(mevo_parser, overpass_result)
+    if validator.contains_data(output_path):
+        validator.pair(mevo_data)
+        validator.generate_html(output_path, map_path, name)

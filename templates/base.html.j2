@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="UTF-8" />
+        <title>{{ city_name }} - BikesOSM</title>
+        <link
+            rel="stylesheet"
+            href="https://cdn.simplecss.org/simple.min.css"
+        />
+        <script
+            src="sorttable.js"
+            integrity="sha256-n3657FhpVO0BrpRmnXeQho7yfKvMVBh0QcoYkQr2O8w="
+        ></script>
+    </head>
+    <style>
+        .red {
+            color: red;
+        }
+
+        .svg {
+            width: 20px;
+            height: 20px;
+        }
+    </style>
+    <body>
+        <i>Updated: {{ timestamp }}</i> <br />
+        <span>
+            Bike station locations ({{ count_mismatches }}) where OpenStreetMap
+            match has distance &gt; {{ distance_threshold }} metres.
+            <br />
+            <a href="{{ map_link }}">Map</a>
+            <a href="{{ kml_link }}">KML</a>
+            <a href="{{ csv_link }}">CSV in SCEE format</a>
+        </span>
+        <table class="sortable">
+            <thead>
+                <tr>
+                    {% block table_headers required %}{% endblock %}
+                </tr>
+            </thead>
+            <tbody>
+                {% block table_content required %}{% endblock %}
+            </tbody>
+        </table>
+        {% if ref_duplicates %}
+        <h3>Duplicates by ref</h3>
+        {% for ref, duplicates in ref_duplicates.items() %}
+        <span>
+            {{ ref }}: {% for (duplicate, osm_type) in duplicates %}
+            <a href="https://osm.org/{{ osm_type }}/{{ duplicate.id }}"
+                >{{ duplicate.id }}</a
+            >
+            <a
+                target="josm_iframe"
+                href="http://localhost:8111/load_object?objects={{ osm_type[0] ~ duplicate.id }}"
+            >
+                <img src="./josm.svg" class="svg" alt="josm" />
+            </a>
+            {% endfor %}
+        </span>
+        {% endfor %} {% endif %}
+        <!-- TODO: rename NextbikeOSM? -->
+        <i
+            >Created using
+            <a href="https://github.com/starsep/NextbikeOSM"
+                >starsep/NextbikeOSM</a
+            >
+            v{{app_version}} (fork of
+            <a href="https://github.com/javnik36/NextbikeOSM"
+                >javnik36/NextbikeOSM</a
+            >)</i
+        >
+        <iframe
+            style="display: none"
+            id="josm_iframe"
+            name="josm_iframe"
+        ></iframe>
+    </body>
+</html>

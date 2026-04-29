@@ -22,4 +22,4 @@ dev = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["B", "U"]
+extend-select = ["B", "U", "N"]

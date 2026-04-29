@@ -1,14 +1,14 @@
-import xml.etree.ElementTree as XML
 from dataclasses import dataclass
+from xml.etree import ElementTree
 
 import httpx
 from starsep_utils import GeoPoint
 
-from configuration import cacheDirectory
+from configuration import cache_directory
 
 
 @dataclass(frozen=True)
-class Place(GeoPoint):
+class NextbikePlace(GeoPoint):
     uid: str
     name: str
     num: str
@@ -19,45 +19,45 @@ class Place(GeoPoint):
 class City:
     uid: str
     name: str
-    places: list[Place]
+    places: list[NextbikePlace]
 
 
 @dataclass
 class Network:
     name: str
-    countryCode: str
+    country_code: str
     cities: list[City]
 
 
-nextbikeFilePath = cacheDirectory / "nextbike.xml"
+nextbike_file_path = cache_directory / "nextbike.xml"
 
 
 class NextbikeParser:
     def __init__(self):
         url = "https://maps2.nextbike.net/maps/nextbike-official.xml"
-        if not nextbikeFilePath.exists():
+        if not nextbike_file_path.exists():
             response = httpx.get(url)
             response.raise_for_status()
-            nextbikeFilePath.write_bytes(response.content)
+            nextbike_file_path.write_bytes(response.content)
 
-        file = XML.parse(nextbikeFilePath)
+        file = ElementTree.parse(nextbike_file_path)
         root = file.getroot()
 
-        C_list = []
+        country_list = []
 
-        singleBikePlaceTypes = ["12", "20", "22", "24"]
+        single_bike_place_types = ["12", "20", "22", "24"]
 
         for network in root:
             cities_list = []
 
-            networkName = network.attrib["name"]
-            countryCode = network.attrib["country"]
+            network_name = network.attrib["name"]
+            country_code = network.attrib["country"]
 
             for city in network:
                 place_list = []
 
-                cityId = city.attrib["uid"]
-                cityName = city.attrib["name"]
+                city_id = city.attrib["uid"]
+                city_name = city.attrib["name"]
 
                 for place in city:
                     place_attrib = place.attrib
@@ -66,7 +66,7 @@ class NextbikeParser:
                     lon = float(place_attrib["lng"])
                     name = place_attrib["name"]
                     place_type = place_attrib["place_type"]
-                    if name.startswith("BIKE") or place_type in singleBikePlaceTypes:
+                    if name.startswith("BIKE") or place_type in single_bike_place_types:
                         continue
                     num = place_attrib["number"] if "number" in place_attrib else 0
                     stands = (
@@ -79,21 +79,21 @@ class NextbikeParser:
                         if (
                             terminal_type == "sign"
                             and isinstance(stands, int)
-                            and cityName == "Warszawa"
+                            and city_name == "Warszawa"
                         ):
                             # TODO: move logic somewhere else?
                             stands = stands * 2
                     stands = str(stands)
                     place_list.append(
-                        Place(
+                        NextbikePlace(
                             uid=uid, lat=lat, lon=lon, name=name, num=num, stands=stands
                         )
                     )
-                # if countryCode == "PL" and len(place_list) > 0:
-                #     print(networkName, countryCode, cityId, cityName)
-                cities_list.append(City(cityId, cityName, place_list))
-            C_list.append(Network(networkName, countryCode, cities_list))
-        self.countries = C_list
+                # if country_code == "PL" and len(place_list) > 0:
+                #     print(network_name, country_code, city_id, city_name)
+                cities_list.append(City(city_id, city_name, place_list))
+            country_list.append(Network(network_name, country_code, cities_list))
+        self.countries = country_list
 
     def __str__(self):
         for i in self.countries:
@@ -109,11 +109,11 @@ class NextbikeParser:
                     db += e
         return db
 
-    def find_city(self, cityId: str):
+    def find_city(self, city_id: str):
         """Returns data for city only"""
         for i in self.countries:
             for city in i.cities:
-                if city.uid == cityId:
+                if city.uid == city_id:
                     e = city.places
                     return e
 
@@ -169,4 +169,4 @@ class NextbikeParser:
         url = "https://maps2.nextbike.net/maps/nextbike-live.xml"
         response = httpx.get(url)
         response.raise_for_status()
-        nextbikeFilePath.write_bytes(response.content)
+        nextbike_file_path.write_bytes(response.content)

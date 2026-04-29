@@ -4,7 +4,7 @@
 {%- for feature in features %}
 <Placemark>
   <name>{{ feature.tags.name | escape }}</name>
-  <description>{{ feature.tags.toDescription() | escape }}</description>
+  <description>{{ feature.tags.to_description() | escape }}</description>
   <Point>
     <coordinates>{{ feature.lon }},{{ feature.lat }}</coordinates>
   </Point>

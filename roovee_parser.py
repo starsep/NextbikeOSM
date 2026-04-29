@@ -16,17 +16,17 @@ class RooveeNetwork:
 
 
 class RooveeParser:
-    def downloadNetwork(self, network: RooveeNetwork) -> list[Place]:
+    def download_network(self, network: RooveeNetwork) -> list[Place]:
         data = httpx.get(
             f"https://api.roovee.eu/public/bikesAndZones?tenant={network.tenant}"
         ).json()
         places: list[Place] = []
         for zone in data["zones"]:
-            zoneType = zone["type"]
-            if zoneType == "operationsZone":
+            zone_type = zone["type"]
+            if zone_type == "operationsZone":
                 continue
-            if zoneType != "preferredBikeReturnZone":
-                print(f"Unexpected type = {zoneType}")
+            if zone_type != "preferredBikeReturnZone":
+                print(f"Unexpected type = {zone_type}")
                 continue
             places.append(
                 Place(

@@ -12,7 +12,7 @@ class Station(GeoPoint):
 
 
 class MevoParser:
-    def downloadNetwork(self) -> list[Station]:
+    def download_network(self) -> list[Station]:
         # https://rowermevo.pl/open-data/realtime
         data = httpx.get(
             "https://gbfs.urbansharing.com/rowermevo.pl/station_information.json",
